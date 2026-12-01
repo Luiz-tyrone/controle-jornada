@@ -56,6 +56,11 @@ lines, ok, pend = cj.payroll([
 ], emps, '202611')
 assert [r['codigo'] for r in ok] == ['1001', '1002'] and len(lines) == 2, (ok, lines)
 assert [p[0] for p in pend] == ['BBB2B22', 'DDD4D44'], pend
+# 4b) Sem PDF de cadastro: só quem tem código salvo entra, com o nome do sistema.
+lines, ok, pend = cj.payroll([('AAA1A11', 'JOAO TESTE LIMA', {**zero, 'he_direcao': 3600}, [], '1001'),
+                              ('BBB2B22', 'SEM CODIGO', {**zero, 'he_espera': 60}, [], '')], [], '202611')
+assert [(r['codigo'], r['nome']) for r in ok] == [('1001', 'JOAO TESTE LIMA')] and len(lines) == 1, ok
+assert [p[0] for p in pend] == ['BBB2B22'], pend
 # 5) Motorista separado da placa: troca no meio do mês e nome cortado pelo rastreador.
 with tempfile.TemporaryDirectory() as tmp:
     cj.DB = Path(tmp) / 'troca.db'; cj.init_db(cj.DB)

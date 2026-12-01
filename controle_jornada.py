@@ -12,7 +12,7 @@ except ImportError:
     fitz = None
 
 APP = 'Controle de Jornada AGT LOG'
-VERSION = '0.1.11'  # a tag do release no GitHub deve ser v + esta versão (ex.: v0.1.8)
+VERSION = '0.1.12'  # a tag do release no GitHub deve ser v + esta versão (ex.: v0.1.8)
 GITHUB_REPO = 'Luiz-tyrone/controle-jornada'  # repositório público: as atualizações saem dos releases
 SERVER = r'\\Servidor-agtlog\doc frota\CONTROLE DE JORNADA\DADOS DO NOVO SISTEMA QUE SUB PLANILHA'
 LOCAL = Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'AGTLOG' / 'ControleJornada'
@@ -263,10 +263,10 @@ def payroll(drivers,employees,comp):
         d,e=max(0,t['he_direcao']),max(0,t['he_espera'])
         if issues:pend.append((key,name,'Dia com duração negativa: conferir antes da folha','','',d,e));continue
         if not d and not e:continue
-        if saved:kind,emp,score='CADASTRADO',codes.get(saved,{'codigo':saved,'nome':'(código fora do PDF de cadastro)'}),1.0
+        if saved:kind,emp,score='CADASTRADO',codes.get(saved,{'codigo':saved,'nome':'(código fora do PDF de cadastro)' if employees else name}),1.0
         else:kind,emp,score=match_employee(name,employees)
         if kind not in ('CADASTRADO','EXATO','PROVAVEL'):
-            pend.append((key,name,f'Nome divergente ({score:.0%})' if emp else 'Funcionário não encontrado',emp['nome'] if emp else '',emp['codigo'] if emp else '',d,e));continue
+            pend.append((key,name,f'Nome divergente ({score:.0%})' if emp else 'Funcionário não encontrado' if employees else 'Sem código (informe com duplo clique)',emp['nome'] if emp else '',emp['codigo'] if emp else '',d,e));continue
         row=by_code.setdefault(emp['codigo'],{'codigo':emp['codigo'],'nome':emp['nome'],'chaves':[],'motoristas':[],'direcao':0,'espera':0,'match':'EXATO'})
         if row['motoristas']:pend.append((key,name,'Mesmo código em mais de um motorista: horas somadas',emp['nome'],emp['codigo'],d,e))
         row['chaves'].append(key);row['motoristas'].append(name);row['direcao']+=d;row['espera']+=e
@@ -1370,14 +1370,17 @@ class App:
         """Gera o TXT de horas extras para o Domínio, como o módulo Planilha de Horas do HUB RH."""
         if not self.connected:return messagebox.showwarning('Servidor','Conecte ao servidor primeiro.')
         cadastro=self.load_config().get('cadastro_pdf','')
-        if pick or not Path(cadastro).is_file():
+        if pick:
             cadastro=filedialog.askopenfilename(title='Selecione o PDF de cadastro de funcionários (Domínio)',filetypes=[('Arquivos PDF','*.pdf')])
             if not cadastro:return
-        try:
-            employees=parse_employees(cadastro)
-            if not employees:raise ValueError('Nenhum funcionário encontrado neste PDF. Confira se é o cadastro de funcionários do Domínio.')
-        except Exception as e:return messagebox.showerror('Cadastro de funcionários',str(e))
-        self.save_config(cadastro_pdf=cadastro)
+        elif not (cadastro and Path(cadastro).is_file()):cadastro=''  # PDF opcional: sem ele, só entram os códigos já salvos
+        employees=[]
+        if cadastro:
+            try:
+                employees=parse_employees(cadastro)
+                if not employees:raise ValueError('Nenhum funcionário encontrado neste PDF. Confira se é o cadastro de funcionários do Domínio.')
+            except Exception as e:return messagebox.showerror('Cadastro de funcionários',str(e))
+            self.save_config(cadastro_pdf=cadastro)
         month=self.month.get();y,m=month.split('-')
         with db() as con:
             rows=con.execute(f'SELECT a.condutor,j.data,j.inicio,j.fim,j.movimento,j.parado,j.espera,j.status {JORNADAS} WHERE j.data LIKE ? ORDER BY j.data',(month+'%',)).fetchall()
@@ -1391,7 +1394,7 @@ class App:
         win=tk.Toplevel(self.root);win.title(f'TXT contábil | {MESES[int(m)-1]} de {y}');win.geometry(f'{int(win.winfo_screenwidth()*.8)}x{int(win.winfo_screenheight()*.8)}');win.configure(bg=CARD);win.transient(self.root)
         frm=tk.Frame(win,bg=CARD,padx=22,pady=18);frm.pack(fill='both',expand=True)
         tk.Label(frm,text=f'{len(lines)} lançamentos para {len(ok)} funcionários  ·  {len(pend)} pendência(s)',bg=CARD,fg=INK,font=(FONT,14)).pack(anchor='w')
-        tk.Label(frm,text=f'Rubricas {RUBRICA_DIRECAO} (HE em direção) e {RUBRICA_ESPERA} (HE em T espera)  ·  empresa {EMPRESA}  ·  cadastro: {Path(cadastro).name}',bg=CARD,fg=MUTED,font=(FONT,9)).pack(anchor='w',pady=(0,10))
+        tk.Label(frm,text=f'Rubricas {RUBRICA_DIRECAO} (HE em direção) e {RUBRICA_ESPERA} (HE em T espera)  ·  empresa {EMPRESA}  ·  cadastro: {Path(cadastro).name if cadastro else "sem PDF (só códigos salvos)"}',bg=CARD,fg=MUTED,font=(FONT,9)).pack(anchor='w',pady=(0,10))
         bar=tk.Frame(frm,bg=CARD);bar.pack(side='bottom',fill='x',pady=(12,0))  # rodapé primeiro: nunca é cortado
         tk.Label(frm,text='Duplo clique em uma linha para informar ou corrigir o código do funcionário. O código fica salvo para os próximos meses.',bg=CARD,fg=MUTED,font=(FONT,9)).pack(side='bottom',anchor='w',pady=(8,0))
         tabs=ttk.Notebook(frm);tabs.pack(fill='both',expand=True)
@@ -1417,7 +1420,7 @@ class App:
             with open(dest,'w',encoding='utf-8',newline='') as f:f.write('\n'.join(lines))
             messagebox.showinfo('TXT gerado',f'Arquivo criado com {len(lines)} lançamento(s).\n\n{dest}',parent=win)
         live_button(bar,'Salvar TXT',save,True).pack(side='right')
-        live_button(bar,'Trocar PDF de cadastro',lambda:(win.destroy(),self.export_txt(True))).pack(side='right',padx=8)
+        live_button(bar,'Trocar PDF de cadastro' if cadastro else 'Usar PDF de cadastro',lambda:(win.destroy(),self.export_txt(True))).pack(side='right',padx=8)
         if not lines:messagebox.showwarning('TXT contábil','Nenhum lançamento validado neste mês.',parent=win)
 
 if __name__=='__main__':

@@ -1,10 +1,14 @@
-CONTROLE DE JORNADA AGT LOG — v0.1.11
+CONTROLE DE JORNADA AGT LOG — v0.1.12
 
 COMO USAR
 1. Feche o programa anterior.
 2. Abra a pasta "dist" e execute "Controle de Jornada AGT LOG.exe".
    (Para recompilar: dê dois cliques em GERAR_EXE.bat.)
 3. Não apague a pasta de dados do servidor nem o banco local.
+
+VERSÃO 0.1.12
+- TXT contábil não exige mais o PDF de cadastro: sem ele, entram os motoristas com código salvo
+  e quem está sem código fica em Pendências. O botão "Usar PDF de cadastro" carrega o PDF.
 
 VERSÃO 0.1.11
 - Botão "Exportar Excel" na Planilha do mês: gera o .xlsx da aba RELATÓRIO igual à planilha
